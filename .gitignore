@@ -1,0 +1,20 @@
+# Dependencies & build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Raw downloaded media & local caches (never commit raw audio/video binaries)
+*.mp3
+*.mp4
+*.wav
+*.m4a
+*.mkv
+*.mov
+.douyin-cache/
+
+# OS & editor files
+.DS_Store
+.env
+.env.local
+__pycache__/
+*.pyc

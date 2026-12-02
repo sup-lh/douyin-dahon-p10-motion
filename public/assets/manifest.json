@@ -1,0 +1,66 @@
+{
+  "pipeline": "oil-motion-dahon-p10",
+  "boy": {
+    "url": "/assets/boy-portrait.webp",
+    "bytes": 74036,
+    "viewBox": 1024,
+    "leftEye": {
+      "cx": 572.5,
+      "cy": 382.0,
+      "rx": 37.5,
+      "ry": 34.0
+    },
+    "rightEye": {
+      "cx": 735.5,
+      "cy": 373.5,
+      "rx": 33.5,
+      "ry": 36.5
+    }
+  },
+  "clips": {
+    "spin": {
+      "id": "spin",
+      "spriteUrl": "/assets/dahon-spin-sprite.webp",
+      "greenUrl": "/assets/dahon-spin-green.webp",
+      "cols": 8,
+      "rows": 8,
+      "frames": 64,
+      "frameWidth": 360,
+      "frameHeight": 360,
+      "greenFrameWidth": 180,
+      "greenFrameHeight": 180,
+      "spriteBytes": 710344,
+      "greenBytes": 179472,
+      "sourceFps": 24.0,
+      "interpolatedFps": 48,
+      "sourceResolution": "768x768",
+      "chromaKeyHex": "#4fc545",
+      "trimWindowSec": [
+        0.0,
+        5.17
+      ]
+    },
+    "fold": {
+      "id": "fold",
+      "spriteUrl": "/assets/dahon-fold-sprite.webp",
+      "greenUrl": "/assets/dahon-fold-green.webp",
+      "cols": 8,
+      "rows": 8,
+      "frames": 64,
+      "frameWidth": 360,
+      "frameHeight": 360,
+      "greenFrameWidth": 180,
+      "greenFrameHeight": 180,
+      "spriteBytes": 950376,
+      "greenBytes": 223900,
+      "sourceFps": 24.0,
+      "interpolatedFps": 48,
+      "sourceResolution": "768x768",
+      "chromaKeyHex": "#52c446",
+      "trimWindowSec": [
+        0.0,
+        4.35
+      ]
+    }
+  }
+}
