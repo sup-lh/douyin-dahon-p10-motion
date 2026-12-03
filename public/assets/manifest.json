@@ -2,19 +2,20 @@
   "pipeline": "oil-motion-dahon-p10",
   "boy": {
     "url": "/assets/boy-portrait.webp",
-    "bytes": 74036,
-    "viewBox": 1024,
+    "bytes": 69556,
+    "viewBoxWidth": 864,
+    "viewBoxHeight": 1152,
     "leftEye": {
-      "cx": 572.5,
-      "cy": 382.0,
-      "rx": 37.5,
-      "ry": 34.0
+      "cx": 515.0,
+      "cy": 116.0,
+      "rx": 9.2,
+      "ry": 9.8
     },
     "rightEye": {
-      "cx": 735.5,
-      "cy": 373.5,
-      "rx": 33.5,
-      "ry": 36.5
+      "cx": 564.0,
+      "cy": 112.0,
+      "rx": 9.2,
+      "ry": 9.8
     }
   },
   "clips": {

@@ -8,7 +8,8 @@ export interface EyeSocket {
 export interface BoyAssetMeta {
   url: string
   bytes: number
-  viewBox: number
+  viewBoxWidth: number
+  viewBoxHeight: number
   leftEye: EyeSocket
   rightEye: EyeSocket
 }

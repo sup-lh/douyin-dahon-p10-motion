@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { Eye, EyeOff, RotateCw, Pause, Play, Sparkles, Compass, MousePointer2 } from 'lucide-react'
 import type { OilMotionManifest, InputMode } from '../types'
 import { BoyEyeTracker } from './BoyEyeTracker'
 import { SpriteCanvas } from './SpriteCanvas'
@@ -32,282 +31,241 @@ export function HeroStage({
   onRequestGyro,
 }: HeroStageProps) {
   const spinClip = manifest.clips.spin
+  const bikeStageRef = useRef<HTMLDivElement>(null)
   const [showBlankSockets, setShowBlankSockets] = useState(false)
-  const [autoSpin, setAutoSpin] = useState(false)
-  const [dragOffset, setDragOffset] = useState(0)
-  const draggingRef = useRef<{ active: boolean; startX: number; baseOffset: number }>({
-    active: false,
-    startX: 0,
-    baseOffset: 0,
-  })
-  const currentFrameRef = useRef(0)
-  const targetFrameRef = useRef(0)
+
+  // Continuous polar angle in degrees [0, 360), initialized at clean right-facing 3/4 (0°)
+  const currentDegRef = useRef(0)
+  const targetDegRef = useRef(0)
+  const dragRef = useRef<{ active: boolean; lastX: number }>({ active: false, lastX: 0 })
   const [displayFrame, setDisplayFrame] = useState(0)
 
-  // Map pointer/gravity/autoSpin to continuous 360° frame index
+  // Compute exact 360° polar bearing from the Dahon P10's center to the cursor
+  // Frame 0 = bike facing Right (0°), Frame 16 = Front (+90°), Frame 32 = Left (180°), Frame 48 = Rear (270°)
+  // -> The bike naturally turns its front wheel toward your mouse all 360° around it!
   useEffect(() => {
-    if (autoSpin) return
-    // Map nx (-1..1) -> full 360° turn across 64 frames + drag offset
-    const normalized = (nx + 1) * 0.5
-    targetFrameRef.current = normalized * (spinClip.frames - 1) + dragOffset
-  }, [nx, dragOffset, autoSpin, spinClip.frames])
+    if (dragRef.current.active) return
 
+    if (mode === 'gravity') {
+      // Map gravity tilt (-45..45°) smoothly to -180..180°
+      targetDegRef.current = ((nx * 180) % 360 + 360) % 360
+      return
+    }
+
+    const el = bikeStageRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    if (rect.width === 0 || rect.height === 0) return
+
+    const cx = rect.left + rect.width * 0.5
+    const cy = rect.top + rect.height * 0.52
+    const dx = clientX - cx
+    const dy = clientY - cy
+    if (Math.hypot(dx, dy) < 8) return
+
+    const rad = Math.atan2(dy, dx)
+    const deg = ((rad * 180) / Math.PI + 360) % 360
+    targetDegRef.current = deg
+  }, [mode, clientX, clientY, nx])
+
+  // Shortest-arc angular spring interpolation (never snaps backward across 0°/360° seam)
   useEffect(() => {
     let rafId = 0
     const tick = () => {
-      if (autoSpin) {
-        currentFrameRef.current = (currentFrameRef.current + 0.28) % spinClip.frames
-        targetFrameRef.current = currentFrameRef.current
-      } else {
-        const diff = targetFrameRef.current - currentFrameRef.current
-        currentFrameRef.current += diff * 0.14
-      }
-      const wrapped =
-        ((Math.round(currentFrameRef.current) % spinClip.frames) + spinClip.frames) %
-        spinClip.frames
-      setDisplayFrame(wrapped)
+      const cur = currentDegRef.current
+      const tgt = targetDegRef.current
+      const delta = (((tgt - cur) % 360) + 540) % 360 - 180
+      const next = (cur + delta * 0.14 + 360) % 360
+      currentDegRef.current = next
+
+      const frame = Math.round((next / 360) * spinClip.frames) % spinClip.frames
+      setDisplayFrame(frame)
       rafId = requestAnimationFrame(tick)
     }
     rafId = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(rafId)
-  }, [autoSpin, spinClip.frames])
-
-  const angleDeg = Math.round((displayFrame / spinClip.frames) * 360)
+  }, [spinClip.frames])
 
   return (
     <section
       id="hero"
-      className="scroll-mt-16 relative min-h-[calc(100vh-4rem)] pt-10 pb-16 px-4 sm:px-8 overflow-hidden studio-dot-grid"
+      className="relative min-h-screen flex flex-col justify-center overflow-hidden graph-paper"
     >
-      {/* Subtle warm radial glow behind stage */}
+      {/* Whisper-soft warm gallery ambient wash (matching oiloil.org corners) */}
       <div
-        className="pointer-events-none absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[920px] h-[520px] rounded-full opacity-50 blur-3xl"
+        className="pointer-events-none absolute -top-40 -left-40 w-[560px] h-[560px] rounded-full opacity-55 blur-3xl"
         style={{
-          background:
-            'radial-gradient(circle, rgba(255,107,26,0.14) 0%, rgba(255,255,255,0) 68%)',
+          background: 'radial-gradient(circle, rgba(255,244,214,0.8) 0%, rgba(255,255,255,0) 70%)',
+        }}
+      />
+      <div
+        className="pointer-events-none absolute -bottom-44 -right-32 w-[620px] h-[620px] rounded-full opacity-50 blur-3xl"
+        style={{
+          background: 'radial-gradient(circle, rgba(255,238,205,0.75) 0%, rgba(255,255,255,0) 70%)',
         }}
       />
 
-      <div className="relative max-w-6xl mx-auto">
-        {/* Top pill badge & quick mode switcher */}
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/85 border border-[#151619]/10 shadow-xs text-xs font-medium text-[#151619]">
-            <Sparkles className="w-3.5 h-3.5 text-[#FF6B1A]" />
-            <span>零 3D 建模 · AI 首尾帧视频 → 光流补帧 → WebP 雪碧图</span>
-          </div>
+      {/* Minimal vertical section index on far left edge */}
+      <div className="hidden xl:flex flex-col items-center gap-3 fixed left-6 top-1/2 -translate-y-1/2 z-30 pointer-events-none">
+        <span className="w-px h-24 bg-[#111111]/12" />
+        <span className="font-mono-tech text-[10px] tracking-widest text-[#111111]/35">00</span>
+      </div>
 
-          <div className="inline-flex items-center gap-1 p-1 rounded-full bg-white/90 border border-[#151619]/10 shadow-xs text-xs">
-            <button
-              type="button"
-              onClick={() => onSelectMode('pointer')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
-                mode === 'pointer'
-                  ? 'bg-[#151619] text-white'
-                  : 'text-[#6B707C] hover:text-[#151619]'
-              }`}
+      {/* Main Borderless Poster Composition */}
+      <div className="relative z-10 w-full max-w-[1140px] mx-auto px-6 sm:px-10 pt-20 pb-14">
+        <div className="relative flex flex-col lg:flex-row items-center lg:items-end justify-center">
+          {/* LEFT: Giant Swiss Typography Block */}
+          <div className="relative z-10 shrink-0 text-left self-start lg:self-end lg:pb-12">
+            <h1
+              className="font-bold text-[#111111] select-none"
+              style={{
+                fontSize: 'clamp(64px, 8.6vw, 134px)',
+                lineHeight: 0.9,
+                letterSpacing: '-0.045em',
+              }}
             >
-              <MousePointer2 className="w-3.5 h-3.5" />
-              鼠标追踪
-            </button>
-            <button
-              type="button"
-              onClick={onRequestGyro}
-              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-medium transition-colors cursor-pointer ${
-                mode === 'gravity'
-                  ? 'bg-[#FF6B1A] text-white'
-                  : 'text-[#6B707C] hover:text-[#151619]'
-              }`}
-            >
-              <Compass className="w-3.5 h-3.5" />
-              重力感应
-            </button>
-          </div>
-        </div>
+              <span className="inline-flex items-start">
+                Ride
+                <span className="text-[0.18em] font-medium ml-1 mt-[0.18em] tracking-normal text-[#111111]/80 leading-none">
+                  ®
+                </span>
+              </span>
+              <br />
+              <span>Dahon</span>
+              <br />
+              <span>P10.</span>
+            </h1>
 
-        {/* Main 2-column Hero Stage */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6 items-center">
-          {/* LEFT: Boy resting gloved hand on the headline banner + real-time eye tracking */}
-          <div className="lg:col-span-6 relative flex flex-col">
-            <div className="relative flex flex-col sm:flex-row items-center sm:items-end">
-              {/* Headline card positioned cleanly underneath the boy's resting left hand */}
-              <div className="relative z-10 w-full sm:w-[62%] bg-white/95 backdrop-blur-sm border border-[#151619]/10 rounded-3xl p-6 sm:p-7 shadow-[0_20px_50px_rgba(21,22,25,0.08)]">
-                <div className="font-mono-tech text-[11px] uppercase tracking-[0.18em] text-[#FF6B1A] font-semibold mb-2">
-                  OIL MOTION · DAHON P10
-                </div>
-                <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#151619] leading-[1.12]">
-                  骑行男孩与
-                  <br />
-                  <span className="text-[#FF6B1A]">大行 P10</span> 的
-                  <br />
-                  伪 3D 交互舞台
-                </h1>
-                <p className="mt-3.5 text-sm text-[#585D69] leading-relaxed">
-                  移动你的鼠标：男孩的<strong>眼珠会实时盯住光标</strong>（点击可眨眼），右侧的 3D 潮玩大行 P10 则用单张 64 帧雪碧图实现丝滑 360° 转动。
-                </p>
-
-                <div className="mt-5 flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowBlankSockets((v) => !v)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer ${
-                      showBlankSockets
-                        ? 'bg-[#FF6B1A] text-white border-[#FF6B1A]'
-                        : 'bg-[#F6F4EF] text-[#151619] border-[#151619]/12 hover:border-[#151619]/30'
-                    }`}
-                  >
-                    {showBlankSockets ? (
-                      <>
-                        <Eye className="w-3.5 h-3.5" />
-                        恢复眼球追踪
-                      </>
-                    ) : (
-                      <>
-                        <EyeOff className="w-3.5 h-3.5" />
-                        看留白眼眶原图
-                      </>
-                    )}
-                  </button>
-                  <a
-                    href="#fold-stage"
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#151619] text-white hover:bg-[#2A2C32] transition-colors"
-                  >
-                    向下滚动折叠 P10 ↓
-                  </a>
-                </div>
-              </div>
-
-              {/* Boy vinyl toy overlapping slightly from right so his left hand rests onto the card edge */}
-              <div className="relative z-20 w-64 sm:w-[54%] sm:-ml-16 -mt-6 sm:mt-0 sm:mb-2 shrink-0">
-                <BoyEyeTracker
-                  boy={manifest.boy}
-                  mode={mode}
-                  clientX={clientX}
-                  clientY={clientY}
-                  nx={nx}
-                  ny={ny}
-                  showBlankSockets={showBlankSockets}
-                />
-                <div className="mt-1 text-center">
-                  <span className="inline-block font-mono-tech text-[10px] tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-white/80 border border-[#151619]/10 text-[#6B707C]">
-                    {showBlankSockets
-                      ? 'RAW BLANK SOCKETS · SEEDREAM 5.5'
-                      : 'EYE TRACKING · CLICK TO BLINK'}
-                  </span>
-                </div>
-              </div>
+            <div className="mt-7 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <span className="text-[15px] font-semibold tracking-[0.28em] text-[#111111]">
+                大行 P10
+              </span>
+              <span className="font-mono-tech text-[11px] tracking-[0.16em] uppercase text-[#9A9A9A]">
+                FOLDING BIKE / AI SPRITE / INTERACTIVE
+              </span>
             </div>
 
-            {/* Desktop Gravity Simulator Panel when Gravity mode is active */}
-            {mode === 'gravity' && (
-              <div className="mt-5 p-4 rounded-2xl bg-[#151619] text-white shadow-lg border border-white/10">
-                <div className="flex items-center justify-between text-xs mb-3">
-                  <span className="font-semibold flex items-center gap-1.5 text-[#FF8A47]">
-                    <Compass className="w-3.5 h-3.5" />
-                    重力感应 / 桌面陀螺仪模拟器
-                  </span>
-                  <span className="font-mono-tech text-[11px] text-white/70">
-                    ROLL {simTiltX.toFixed(0)}° · PITCH {simTiltY.toFixed(0)}°
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <label className="text-[11px] text-white/75 flex flex-col gap-1">
-                    <span>左右倾斜 (Gamma)</span>
-                    <input
-                      type="range"
-                      min={-45}
-                      max={45}
-                      value={simTiltX}
-                      onChange={(e) => setSimTilt(Number(e.target.value), simTiltY)}
-                      className="accent-[#FF6B1A] cursor-pointer"
-                    />
-                  </label>
-                  <label className="text-[11px] text-white/75 flex flex-col gap-1">
-                    <span>前后俯仰 (Beta)</span>
-                    <input
-                      type="range"
-                      min={-45}
-                      max={45}
-                      value={simTiltY}
-                      onChange={(e) => setSimTilt(simTiltX, Number(e.target.value))}
-                      className="accent-[#FF6B1A] cursor-pointer"
-                    />
-                  </label>
-                </div>
-              </div>
-            )}
+            <div className="mt-10">
+              <a
+                href="#fold-stage"
+                className="inline-flex items-center gap-2 text-[12px] tracking-[0.12em] text-[#9A9A9A] hover:text-[#111111] transition-colors"
+              >
+                <span>↓</span>
+                <span>往下滑</span>
+              </a>
+            </div>
           </div>
 
-          {/* RIGHT: 3D-like Dahon P10 360° Sprite Turntable */}
-          <div className="lg:col-span-6 flex flex-col items-center">
+          {/* CENTER + RIGHT: Boy leaning directly on "Dahon" + Dahon P10 standing right beside him on the same ground baseline */}
+          <div className="relative flex items-end justify-center mt-8 lg:mt-0 lg:-ml-28">
+            {/* Clean Full-Body Minimalist Boy — right palm rests directly on the edge of "Dahon" */}
+            <div className="relative z-20 w-[230px] sm:w-[295px] lg:w-[360px] shrink-0 lg:mb-3 lg:translate-y-4">
+              <BoyEyeTracker
+                boy={manifest.boy}
+                mode={mode}
+                clientX={clientX}
+                clientY={clientY}
+                nx={nx}
+                ny={ny}
+                showBlankSockets={showBlankSockets}
+              />
+            </div>
+
+            {/* Borderless Dahon P10 standing on the exact same baseline — tracks 360° cursor angle */}
             <div
+              ref={bikeStageRef}
               onPointerDown={(e) => {
-                setAutoSpin(false)
-                draggingRef.current = {
-                  active: true,
-                  startX: e.clientX,
-                  baseOffset: dragOffset,
-                }
+                dragRef.current = { active: true, lastX: e.clientX }
                 ;(e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId)
               }}
               onPointerMove={(e) => {
-                if (!draggingRef.current.active) return
-                const dx = e.clientX - draggingRef.current.startX
-                setDragOffset(draggingRef.current.baseOffset + dx * 0.14)
+                if (!dragRef.current.active) return
+                const dx = e.clientX - dragRef.current.lastX
+                dragRef.current.lastX = e.clientX
+                targetDegRef.current = (targetDegRef.current + dx * 0.9 + 360) % 360
               }}
               onPointerUp={() => {
-                draggingRef.current.active = false
+                dragRef.current.active = false
               }}
-              className="relative w-full max-w-[460px] aspect-square rounded-[2rem] bg-gradient-to-b from-white/90 to-[#ECE9E1]/80 border border-[#151619]/10 shadow-[0_24px_64px_rgba(21,22,25,0.09)] flex items-center justify-center cursor-grab active:cursor-grabbing select-none overflow-hidden"
+              className="relative z-10 w-[220px] sm:w-[285px] lg:w-[340px] aspect-square -ml-14 sm:-ml-20 lg:-ml-20 lg:mb-0 shrink-0 flex items-end justify-center cursor-grab active:cursor-grabbing select-none"
+              title="环绕移动鼠标或拖拽，360° 转动大行 P10"
             >
-              {/* Subtle turntable studio rings */}
-              <div className="pointer-events-none absolute bottom-10 w-[72%] h-14 rounded-[100%] border border-[#151619]/10 bg-[radial-gradient(ellipse_at_center,rgba(21,22,25,0.14)_0%,rgba(21,22,25,0)_72%)]" />
-              <div className="pointer-events-none absolute top-4 left-4 right-4 flex items-center justify-between font-mono-tech text-[11px] text-[#6B707C]">
-                <span className="px-2.5 py-1 rounded-full bg-white/85 border border-[#151619]/8 text-[#151619] font-medium">
-                  DAHON P10 · 360°
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-white/85 border border-[#151619]/8">
-                  {String(displayFrame + 1).padStart(2, '0')} / {spinClip.frames} · {angleDeg}°
-                </span>
-              </div>
-
+              {/* Soft ground contact shadow directly under the tires */}
+              <div
+                className="pointer-events-none absolute bottom-[12%] left-1/2 -translate-x-1/2 w-[66%] h-[18px] rounded-[100%]"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at center, rgba(17,17,17,0.16) 0%, rgba(17,17,17,0) 74%)',
+                }}
+              />
               <SpriteCanvas
                 clip={spinClip}
                 frameIndex={displayFrame}
-                ariaLabel="大行 P10 3D 潮玩 360 度旋转交互动画"
-                className="relative z-10 w-[88%] h-[88%] object-contain drop-shadow-[0_18px_28px_rgba(21,22,25,0.18)]"
+                ariaLabel="大行 P10 随鼠标 360 度转向交互动画"
+                className="relative z-10 w-full h-full object-contain"
               />
-
-              {/* Bottom turntable controls */}
-              <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#585D69] bg-white/85 px-3 py-1.5 rounded-full border border-[#151619]/8">
-                  <RotateCw className="w-3.5 h-3.5 text-[#FF6B1A]" />
-                  {autoSpin ? '自动 360° 巡航中' : '移动鼠标或左右拖拽旋转'}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    setAutoSpin((v) => !v)
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#151619] text-white hover:bg-[#2A2C32] transition-colors cursor-pointer"
-                >
-                  {autoSpin ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                  {autoSpin ? '暂停' : '自动转台'}
-                </button>
-              </div>
-            </div>
-
-            {/* Technical footnote */}
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-mono-tech text-[11px] text-[#6B707C]">
-              <span>MODEL: MiniMax H3 Fast (768p)</span>
-              <span>·</span>
-              <span>OPTICAL FLOW: {spinClip.interpolatedFps}fps → 64f</span>
-              <span>·</span>
-              <span>SPRITE: {(spinClip.spriteBytes / 1024).toFixed(0)} KB WebP</span>
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Whisper-quiet bottom-right utility controls (unobtrusive, never blocks the poster) */}
+      <div className="relative z-20 max-w-[1140px] w-full mx-auto px-6 sm:px-10 pb-6 flex flex-wrap items-center justify-end gap-4 text-[11px] font-mono-tech text-[#9A9A9A]">
+        <button
+          type="button"
+          onClick={() => setShowBlankSockets((v) => !v)}
+          className={`transition-colors cursor-pointer ${
+            showBlankSockets ? 'text-[#111111] underline underline-offset-4' : 'hover:text-[#111111]'
+          }`}
+        >
+          {showBlankSockets ? '恢复眼球' : '留白眼眶原图'}
+        </button>
+        <span className="text-[#111111]/15">/</span>
+        <button
+          type="button"
+          onClick={() => onSelectMode('pointer')}
+          className={`transition-colors cursor-pointer ${
+            mode === 'pointer' ? 'text-[#111111] font-semibold' : 'hover:text-[#111111]'
+          }`}
+        >
+          鼠标极角
+        </button>
+        <button
+          type="button"
+          onClick={onRequestGyro}
+          className={`transition-colors cursor-pointer ${
+            mode === 'gravity' ? 'text-[#111111] font-semibold' : 'hover:text-[#111111]'
+          }`}
+        >
+          重力感应
+        </button>
+
+        {mode === 'gravity' && (
+          <div className="flex items-center gap-3 pl-2 border-l border-[#111111]/15">
+            <label className="flex items-center gap-1.5">
+              <span>X</span>
+              <input
+                type="range"
+                min={-45}
+                max={45}
+                value={simTiltX}
+                onChange={(e) => setSimTilt(Number(e.target.value), simTiltY)}
+                className="w-20 accent-[#111111] cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center gap-1.5">
+              <span>Y</span>
+              <input
+                type="range"
+                min={-45}
+                max={45}
+                value={simTiltY}
+                onChange={(e) => setSimTilt(simTiltX, Number(e.target.value))}
+                className="w-20 accent-[#111111] cursor-pointer"
+              />
+            </label>
+          </div>
+        )}
       </div>
     </section>
   )
